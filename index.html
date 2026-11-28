@@ -935,7 +935,7 @@ async function receiptFlow(){
 function quickAdd(){const w=dlg(`<h2>הוצאה חדשה</h2><p class="sub">הכי מהיר: מצלמים את הקבלה והכל מתמלא לבד</p><div class="row" style="flex-wrap:wrap"><button class="btn pri" data-x="cam">📷 צילום קבלה</button><button class="btn" data-x="man">הקלדה ידנית</button></div>`);
   w.querySelector('[data-x=cam]').onclick=()=>{w.remove();receiptFlow()};w.querySelector('[data-x=man]').onclick=()=>{w.remove();expDlg(null)}}
 const payInfo=()=>S.settings?.pay_info||{};
-const payLine=()=>{const p=payInfo(),L=[];if(p.paybox)L.push('💳 לתשלום בפייבוקס: '+p.paybox);if(p.bank)L.push('🏦 העברה בנקאית: '+p.bank);return L.length?'\n\n'+L.join('\n')+'\nתודה 🙏':'\nאפשר להעביר בהעברה או בפייבוקס 🙏'};
+const payLine=()=>{const p=payInfo(),L=[];if(p.paybox)L.push('לתשלום בפייבוקס: '+p.paybox);if(p.bank)L.push('העברה בנקאית: '+p.bank);return L.length?'\n\n'+L.join('\n')+'\nתודה':'\nאפשר להעביר בהעברה או בפייבוקס. תודה'};
 function payInfoDlg(after){const p=payInfo();const w=dlg(`<h2>פרטי תשלום</h2><p class="sub">מופיעים בסוף כל הודעת גבייה</p>
  <div class="form" style="background:none;border:0;padding:0"><label>קישור פייבוקס<input data-k="paybox" dir="ltr" placeholder="https://payboxapp.page.link/..." value="${esc(p.paybox||'')}"></label>
  <label>פרטי העברה בנקאית<textarea data-k="bank" rows="3" placeholder="שם, בנק, סניף, מספר חשבון">${esc(p.bank||'')}</textarea></label></div>
@@ -949,7 +949,7 @@ function billAll(){
     else{const k=cur;if(!PERIODS.includes(k))continue;const r=collectRows(k).find(x=>x.c.id===c.id);if(r&&!r.paid&&(r.due??r.amt)>0)L.push({c,amt:r.due??r.amt,why:mLabel(k)})}}
   const wa=c=>c.phone?`https://wa.me/${c.phone.replace(/\D/g,'').replace(/^0/,'972')}?text=${encodeURIComponent(billText(c.id))}`:'';
   const w=dlg(`<h2>הודעות גבייה</h2><p class="sub">${L.length?`${L.length} שעוד לא שילמו · ${ils(L.reduce((t,x)=>t+x.amt,0))}`:'כולם שילמו ✓'}</p>
-   <div class="row" style="margin-bottom:8px"><button class="btn sm" data-x="payinfo">💳 פרטי תשלום${payInfo().paybox||payInfo().bank?' ✓':' — עוד לא הוגדרו'}</button></div>
+   <div class="row" style="margin-bottom:8px"><button class="btn sm" data-x="payinfo">פרטי תשלום${payInfo().paybox||payInfo().bank?' ✓':' — עוד לא הוגדרו'}</button></div>
    <div class="alerts">${L.map(x=>`<div class="alert" style="display:flex;align-items:center;gap:8px"><span style="flex:1">${esc(x.c.name)} <span class="d">· ${x.why} · ${ils(x.amt)}</span></span>${wa(x.c)?`<a class="btn sm pri" target="_blank" rel="noopener" href="${wa(x.c)}">וואטסאפ</a>`:''}<button class="btn sm" data-cp="${x.c.id}">העתקה</button></div>`).join('')}</div>
    ${L.some(x=>!x.c.phone)?'<p class="note d">למי שאין טלפון באפליקציה יש רק "העתקה". מוסיפים טלפון ב"עריכה" של המתאמן.</p>':''}`);
   w.querySelectorAll('[data-cp]').forEach(b=>b.onclick=()=>navigator.clipboard.writeText(billText(b.dataset.cp)).then(()=>toast('הועתק — מדביקים בוואטסאפ')));
