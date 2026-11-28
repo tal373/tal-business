@@ -774,13 +774,16 @@ function clientDlg(c){
   w.querySelector('[data-x=edit]').onclick=()=>{w.remove();clientEdit(c)};
   w.querySelectorAll('[data-act]').forEach(b=>b.onclick=e=>{e.stopPropagation();w.remove();ACT[b.dataset.act](b.dataset.id)});
 }
+const billMK=()=>now.getDate()>=25?mKey(now):mKey(new Date(now.getFullYear(),now.getMonth()-1,1));
+const monthSes=(mem,k)=>S.sessions.filter(s=>mem.some(c=>c.id===s.client_id)&&charged(s)&&s.status!=='cancelled'&&mKey(s.start_at)===k).sort((a,b)=>a.start_at<b.start_at?-1:1);
 function billText(pid){
   const p=cById(pid),mem=membersOf(pid);
   const pkg=mem.find(c=>c.billing==='package');
   if(pkg){const X=cardsOf(pkg);return `היי ${p.name.split(' ')[0]}, ${X.cur.used>=X.size?'הכרטיסייה הסתיימה':`בכרטיסייה ${X.cur.used} מתוך ${X.size}`}. הכרטיסייה הבאה (${X.size} אימונים) – ${ils(X.size*X.price)}.\nאפשר להעביר בהעברה או בפייבוקס 🙏`}
   const monthly=mem.some(c=>c.billing==='monthly');
-  const k=monthly?mKey(new Date(now.getFullYear(),now.getMonth()-1,1)):mKey(now);
-  const ses=S.sessions.filter(s=>mem.some(c=>c.id===s.client_id)&&charged(s)&&mKey(s.start_at)===k&&new Date(s.start_at)<=now).sort((a,b)=>a.start_at<b.start_at?-1:1);
+  const k=monthly?billMK():mKey(now);
+  let ses=monthly?monthSes(mem,k):S.sessions.filter(s=>mem.some(c=>c.id===s.client_id)&&charged(s)&&mKey(s.start_at)===k&&new Date(s.start_at)<=now).sort((a,b)=>a.start_at<b.start_at?-1:1);
+  if(!monthly&&PERSES(p.billing)){const r=collectRows(k).find(x=>x.c.id===pid);if(r&&r.ses){const un=new Set(r.ses.filter(x=>!x.paid&&!x.fut).map(x=>x.s.id));ses=ses.filter(s=>un.has(s.id))}}
   const lines=ses.map(s=>{const who=cById(s.client_id);return `${fmtD(s.start_at)}${who.id!==pid?' ('+who.name.split(' ')[0]+')':''} – ${ils(s.price)}`});
   return `היי ${p.name.split(' ')[0]}, סיכום האימונים ל${HM[+k.split('-')[1]-1]}:\n${lines.join('\n')}\nסה״כ: ${ils(ses.reduce((a,s)=>a+ +s.price,0))}\nאפשר להעביר בהעברה או בפייבוקס 🙏`;
 }
@@ -935,7 +938,8 @@ function billAll(){
   const cur=mKey(now),prev=mKey(new Date(now.getFullYear(),now.getMonth()-1,1)),L=[];
   for(const c of S.clients.filter(c=>!c.payer_id&&c.status!=='inactive'&&c.status!=='lead')){
     if(c.billing==='package'){const X=cardsOf(c);if(!X.cur.paid&&X.cur.used>=X.size-1)L.push({c,amt:X.cur.amount,why:`כרטיסייה ${X.cur.used}/${X.size}`})}
-    else{const k=c.billing==='monthly'?prev:cur;if(!PERIODS.includes(k))continue;const r=collectRows(k).find(x=>x.c.id===c.id);if(r&&!r.paid&&r.amt>0)L.push({c,amt:r.due??r.amt,why:mLabel(k)})}}
+    else if(c.billing==='monthly'){const k=billMK(),mem=membersOf(c.id);if((monthCover(c.id)[k]||{}).paid)continue;const amt=monthSes(mem,k).reduce((t,s)=>t+ +s.price,0);if(amt>0)L.push({c,amt,why:mLabel(k)+' · סוף חודש'})}
+    else{const k=cur;if(!PERIODS.includes(k))continue;const r=collectRows(k).find(x=>x.c.id===c.id);if(r&&!r.paid&&(r.due??r.amt)>0)L.push({c,amt:r.due??r.amt,why:mLabel(k)})}}
   const wa=c=>c.phone?`https://wa.me/${c.phone.replace(/\D/g,'').replace(/^0/,'972')}?text=${encodeURIComponent(billText(c.id))}`:'';
   const w=dlg(`<h2>הודעות גבייה</h2><p class="sub">${L.length?`${L.length} שעוד לא שילמו · ${ils(L.reduce((t,x)=>t+x.amt,0))}`:'כולם שילמו ✓'}</p>
    <div class="alerts">${L.map(x=>`<div class="alert" style="display:flex;align-items:center;gap:8px"><span style="flex:1">${esc(x.c.name)} <span class="d">· ${x.why} · ${ils(x.amt)}</span></span>${wa(x.c)?`<a class="btn sm pri" target="_blank" rel="noopener" href="${wa(x.c)}">וואטסאפ</a>`:''}<button class="btn sm" data-cp="${x.c.id}">העתקה</button></div>`).join('')}</div>

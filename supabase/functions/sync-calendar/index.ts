@@ -96,7 +96,7 @@ function expand(ics: string, from: number, to: number): Ev[] {
   return out;
 }
 
-const norm = (t: string) => t.toLowerCase().replace(/[׳']/g, "'").replace(/\s+/g, " ").trim();
+const norm = (t: string) => t.toLowerCase().replace(/\([^)]*\)/g, " ").replace(/[׳']/g, "'").replace(/\s+/g, " ").trim();
 const base = (t: string) => norm(t).replace(/\s*\d+$/, "").trim();
 
 Deno.serve(async (req) => {
