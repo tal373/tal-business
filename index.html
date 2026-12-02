@@ -776,16 +776,22 @@ function clientDlg(c){
 }
 const billMK=()=>now.getDate()>=25?mKey(now):mKey(new Date(now.getFullYear(),now.getMonth()-1,1));
 const monthSes=(mem,k)=>S.sessions.filter(s=>mem.some(c=>c.id===s.client_id)&&charged(s)&&s.status!=='cancelled'&&mKey(s.start_at)===k).sort((a,b)=>a.start_at<b.start_at?-1:1);
-function billText(pid){
+function billData(pid){
   const p=cById(pid),mem=membersOf(pid);
   const pkg=mem.find(c=>c.billing==='package');
-  if(pkg){const X=cardsOf(pkg);return `היי ${p.name.split(' ')[0]}, ${X.cur.used>=X.size?'הכרטיסייה הסתיימה':`בכרטיסייה ${X.cur.used} מתוך ${X.size}`}. הכרטיסייה הבאה (${X.size} אימונים) – ${ils(X.size*X.price)}.${payLine()}`}
+  if(pkg){const X=cardsOf(pkg);return {pkg:true,p,X}}
   const monthly=mem.some(c=>c.billing==='monthly');
-  const k=monthly?billMK():mKey(now);
+  const k=billMK();
   let ses=monthly?monthSes(mem,k):S.sessions.filter(s=>mem.some(c=>c.id===s.client_id)&&charged(s)&&mKey(s.start_at)===k&&new Date(s.start_at)<=now).sort((a,b)=>a.start_at<b.start_at?-1:1);
   if(!monthly&&PERSES(p.billing)){const r=collectRows(k).find(x=>x.c.id===pid);if(r&&r.ses){const un=new Set(r.ses.filter(x=>!x.paid&&!x.fut).map(x=>x.s.id));ses=ses.filter(s=>un.has(s.id))}}
-  const lines=ses.map(s=>{const who=cById(s.client_id);return `${fmtD(s.start_at)}${who.id!==pid?' ('+who.name.split(' ')[0]+')':''} – ${ils(s.price)}`});
-  return `היי ${p.name.split(' ')[0]}, סיכום האימונים ל${HM[+k.split('-')[1]-1]}:\n${lines.join('\n')}\nסה״כ: ${ils(ses.reduce((a,s)=>a+ +s.price,0))}${payLine()}`;
+  const rows=ses.map(s=>{const who=cById(s.client_id);return {d:fmtD(s.start_at),t:new Date(s.start_at).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'}),who:who.id!==pid?who.name.split(' ')[0]:'',price:+s.price}});
+  return {p,k,rows,total:rows.reduce((a,r)=>a+r.price,0)};
+}
+function billText(pid){
+  const B=billData(pid),p=B.p;
+  if(B.pkg){const X=B.X;return `היי ${p.name.split(' ')[0]}, ${X.cur.used>=X.size?'הכרטיסייה הסתיימה':`בכרטיסייה ${X.cur.used} מתוך ${X.size}`}. הכרטיסייה הבאה (${X.size} אימונים) – ${ils(X.size*X.price)}.${payLine()}`}
+  const lines=B.rows.map(r=>`${r.d}${r.who?' ('+r.who+')':''} – ${ils(r.price)}`);
+  return `היי ${p.name.split(' ')[0]}, סיכום האימונים ל${HM[+B.k.split('-')[1]-1]}:\n${lines.join('\n')}\nסה״כ: ${ils(B.total)}${payLine()}`;
 }
 function payDlg(p,pid,suggest){
   const n=!p;p=p||{paid_at:new Date().toISOString().slice(0,10),method:'transfer',invoice_status:'none'};
@@ -946,11 +952,15 @@ function billAll(){
   for(const c of S.clients.filter(c=>!c.payer_id&&c.status!=='inactive'&&c.status!=='lead')){
     if(c.billing==='package'){const X=cardsOf(c);if(!X.cur.paid&&X.cur.used>=X.size-1)L.push({c,amt:X.cur.amount,why:`כרטיסייה ${X.cur.used}/${X.size}`})}
     else if(c.billing==='monthly'){const k=billMK(),mem=membersOf(c.id);if((monthCover(c.id)[k]||{}).paid)continue;const amt=monthSes(mem,k).reduce((t,s)=>t+ +s.price,0);if(amt>0)L.push({c,amt,why:mLabel(k)+' · סוף חודש'})}
-    else{const k=cur;if(!PERIODS.includes(k))continue;const r=collectRows(k).find(x=>x.c.id===c.id);if(r&&!r.paid&&(r.due??r.amt)>0)L.push({c,amt:r.due??r.amt,why:mLabel(k)})}}
+    else{const k=billMK();if(!PERIODS.includes(k))continue;const r=collectRows(k).find(x=>x.c.id===c.id);if(r&&!r.paid&&(r.due??r.amt)>0)L.push({c,amt:r.due??r.amt,why:mLabel(k)})}}
   const wa=c=>c.phone?`https://wa.me/${c.phone.replace(/\D/g,'').replace(/^0/,'972')}?text=${encodeURIComponent(billText(c.id))}`:'';
-  const w=dlg(`<h2>הודעות גבייה</h2><p class="sub">${L.length?`${L.length} שעוד לא שילמו · ${ils(L.reduce((t,x)=>t+x.amt,0))}`:'כולם שילמו ✓'}</p>
+  const w=dlg(`<h2>גבייה סוף חודש · ${mLabel(billMK())}</h2><p class="sub">${L.length?`${L.length} שעוד לא שילמו · ${ils(L.reduce((t,x)=>t+x.amt,0))}`:'כולם שילמו ✓'}</p>
    <div class="row" style="margin-bottom:8px"><button class="btn sm" data-x="payinfo">פרטי תשלום${payInfo().paybox||payInfo().bank?' ✓':' — עוד לא הוגדרו'}</button></div>
-   <div class="alerts">${L.map(x=>`<div class="alert" style="display:flex;align-items:center;gap:8px"><span style="flex:1">${esc(x.c.name)} <span class="d">· ${x.why} · ${ils(x.amt)}</span></span>${wa(x.c)?`<a class="btn sm pri" target="_blank" rel="noopener" href="${wa(x.c)}">וואטסאפ</a>`:''}<button class="btn sm" data-cp="${x.c.id}">העתקה</button></div>`).join('')}</div>
+   <div class="bills">${L.map(x=>{const B=billData(x.c.id);return `<div class="bill">
+     <div class="bill-h"><div><div class="v">${esc(x.c.name)}</div><div class="d">${x.why}</div></div><div class="bill-t">${ils(B.pkg?x.amt:B.total)}</div></div>
+     ${B.pkg?`<p class="d" style="margin:6px 0">כרטיסייה ${B.X.cur.used}/${B.X.size} · הכרטיסייה הבאה ${ils(B.X.size*B.X.price)}</p>`:`<table class="bill-tb"><thead><tr><th>תאריך</th><th>שעה</th><th>אימון</th><th style="text-align:left">סכום</th></tr></thead><tbody>${B.rows.map(r=>`<tr><td>${r.d}</td><td>${r.t}</td><td>${r.who?esc(r.who):'אישי'}</td><td class="amt">${ils(r.price)}</td></tr>`).join('')}<tr class="sum"><td colspan="3">${B.rows.length} אימונים · סה״כ לתשלום</td><td class="amt">${ils(B.total)}</td></tr></tbody></table>`}
+     <div class="row">${wa(x.c)?`<a class="btn pri" target="_blank" rel="noopener" href="${wa(x.c)}">שליחה בוואטסאפ</a>`:''}<button class="btn" data-cp="${x.c.id}">העתקת ההודעה</button></div></div>`}).join('')}</div>
+   <style>.bills{display:grid;gap:12px;max-height:65vh;overflow:auto}.bill{border:1px solid var(--line,#ddd);border-radius:12px;padding:12px}.bill-h{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}.bill-t{font-weight:700;font-size:18px;white-space:nowrap}.bill-tb{width:100%;border-collapse:collapse;margin:8px 0;font-size:14px}.bill-tb th{text-align:right;font-weight:500;opacity:.7;border-bottom:1px solid var(--line,#ddd);padding:4px}.bill-tb td{padding:4px;border-bottom:1px solid var(--line,#eee)}.bill-tb .amt{text-align:left;white-space:nowrap}.bill-tb .sum td{font-weight:700;border-bottom:0}</style>
    ${L.some(x=>!x.c.phone)?'<p class="note d">למי שאין טלפון באפליקציה יש רק "העתקה". מוסיפים טלפון ב"עריכה" של המתאמן.</p>':''}`);
   w.querySelectorAll('[data-cp]').forEach(b=>b.onclick=()=>navigator.clipboard.writeText(billText(b.dataset.cp)).then(()=>toast('הועתק — מדביקים בוואטסאפ')));
   w.querySelector('[data-x=payinfo]').onclick=()=>{w.remove();payInfoDlg(billAll)}}
