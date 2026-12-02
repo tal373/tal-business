@@ -472,7 +472,7 @@ function cardsOf0(c){ // every card on its own. Only sessions that already happe
 }
 function collectRows(m){return MEMO['r'+m]||(MEMO['r'+m]=collectRows0(m))}
 function collectRows0(m){
-  const pays=S.clients.filter(c=>!c.payer_id&&c.status!=='inactive'&&c.status!=='lead');
+  const pays=S.clients.filter(c=>!c.payer_id&&c.status!=='lead'&&(c.status!=='inactive'||S.sessions.some(s=>membersOf(c.id).some(x=>x.id===s.client_id)&&charged(s)&&mKey(s.start_at)===m)));
   return pays.map(c=>{const mem=membersOf(c.id).map(x=>x.id);
     const ss=S.sessions.filter(s=>mem.includes(s.client_id)&&charged(s)&&mKey(s.start_at)===m&&new Date(s.start_at)<=now);
     const amt=ss.reduce((t,s)=>t+ +s.price,0),n=ss.length;
@@ -949,7 +949,7 @@ function payInfoDlg(after){const p=payInfo();const w=dlg(`<h2>פרטי תשלו�
  w.querySelector('[data-x=save]').onclick=async()=>{const v={paybox:w.querySelector('[data-k=paybox]').value.trim(),bank:w.querySelector('[data-k=bank]').value.trim()};S.settings.pay_info=v;await db(SB.from('settings').upsert({key:'pay_info',value:v,updated_at:new Date().toISOString()}),'נשמר');w.remove();after&&after()}}
 function billAll(){
   const cur=mKey(now),prev=mKey(new Date(now.getFullYear(),now.getMonth()-1,1)),L=[];
-  for(const c of S.clients.filter(c=>!c.payer_id&&c.status!=='inactive'&&c.status!=='lead')){
+  for(const c of S.clients.filter(c=>!c.payer_id&&c.status!=='lead'&&(c.status!=='inactive'||S.sessions.some(s=>membersOf(c.id).some(x=>x.id===s.client_id)&&charged(s)&&mKey(s.start_at)===billMK())))){
     if(c.billing==='package'){const X=cardsOf(c);if(!X.cur.paid&&X.cur.used>=X.size-1)L.push({c,amt:X.cur.amount,why:`כרטיסייה ${X.cur.used}/${X.size}`})}
     else if(c.billing==='monthly'){const k=billMK(),mem=membersOf(c.id);if((monthCover(c.id)[k]||{}).paid)continue;const amt=monthSes(mem,k).reduce((t,s)=>t+ +s.price,0);if(amt>0)L.push({c,amt,why:mLabel(k)+' · סוף חודש'})}
     else{const k=billMK();if(!PERIODS.includes(k))continue;const r=collectRows(k).find(x=>x.c.id===c.id);if(r&&!r.paid&&(r.due??r.amt)>0)L.push({c,amt:r.due??r.amt,why:mLabel(k)})}}
