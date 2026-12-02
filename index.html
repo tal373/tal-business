@@ -784,7 +784,7 @@ function billData(pid){
   const k=billMK();
   let ses=monthly?monthSes(mem,k):S.sessions.filter(s=>mem.some(c=>c.id===s.client_id)&&charged(s)&&mKey(s.start_at)===k&&new Date(s.start_at)<=now).sort((a,b)=>a.start_at<b.start_at?-1:1);
   if(!monthly&&PERSES(p.billing)){const r=collectRows(k).find(x=>x.c.id===pid);if(r&&r.ses){const un=new Set(r.ses.filter(x=>!x.paid&&!x.fut).map(x=>x.s.id));ses=ses.filter(s=>un.has(s.id))}}
-  const rows=ses.map(s=>{const who=cById(s.client_id);return {d:fmtD(s.start_at),t:new Date(s.start_at).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'}),who:who.id!==pid?who.name.split(' ')[0]:'',price:+s.price}});
+  const rows=ses.map(s=>{const who=cById(s.client_id);return {d:fmtD(s.start_at),t:new Date(s.start_at).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'}),who:who.id!==pid?who.name.split(' ')[0]:'',pair:/\+/.test(s.title||''),price:+s.price}});
   return {p,k,rows,total:rows.reduce((a,r)=>a+r.price,0)};
 }
 function billText(pid){
@@ -958,7 +958,7 @@ function billAll(){
    <div class="row" style="margin-bottom:8px"><button class="btn sm" data-x="payinfo">פרטי תשלום${payInfo().paybox||payInfo().bank?' ✓':' — עוד לא הוגדרו'}</button></div>
    <div class="bills">${L.map(x=>{const B=billData(x.c.id);return `<div class="bill">
      <div class="bill-h"><div><div class="v">${esc(x.c.name)}</div><div class="d">${x.why}</div></div><div class="bill-t">${ils(B.pkg?x.amt:B.total)}</div></div>
-     ${B.pkg?`<p class="d" style="margin:6px 0">כרטיסייה ${B.X.cur.used}/${B.X.size} · הכרטיסייה הבאה ${ils(B.X.size*B.X.price)}</p>`:`<table class="bill-tb"><thead><tr><th>תאריך</th><th>שעה</th><th>אימון</th><th style="text-align:left">סכום</th></tr></thead><tbody>${B.rows.map(r=>`<tr><td>${r.d}</td><td>${r.t}</td><td>${r.who?esc(r.who):'אישי'}</td><td class="amt">${ils(r.price)}</td></tr>`).join('')}<tr class="sum"><td colspan="3">${B.rows.length} אימונים · סה״כ לתשלום</td><td class="amt">${ils(B.total)}</td></tr></tbody></table>`}
+     ${B.pkg?`<p class="d" style="margin:6px 0">כרטיסייה ${B.X.cur.used}/${B.X.size} · הכרטיסייה הבאה ${ils(B.X.size*B.X.price)}</p>`:`<table class="bill-tb"><thead><tr><th>תאריך</th><th>שעה</th><th>אימון</th><th style="text-align:left">סכום</th></tr></thead><tbody>${B.rows.map(r=>`<tr><td>${r.d}</td><td>${r.t}</td><td>${r.who?esc(r.who):r.pair?'זוגי':'אישי'}</td><td class="amt">${ils(r.price)}</td></tr>`).join('')}<tr class="sum"><td colspan="3">${B.rows.length} אימונים · סה״כ לתשלום</td><td class="amt">${ils(B.total)}</td></tr></tbody></table>`}
      <div class="row">${wa(x.c)?`<a class="btn pri" target="_blank" rel="noopener" href="${wa(x.c)}">שליחה בוואטסאפ</a>`:''}<button class="btn" data-cp="${x.c.id}">העתקת ההודעה</button></div></div>`}).join('')}</div>
    <style>.bills{display:grid;gap:12px;max-height:65vh;overflow:auto}.bill{border:1px solid var(--line,#ddd);border-radius:12px;padding:12px}.bill-h{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}.bill-t{font-weight:700;font-size:18px;white-space:nowrap}.bill-tb{width:100%;border-collapse:collapse;margin:8px 0;font-size:14px}.bill-tb th{text-align:right;font-weight:500;opacity:.7;border-bottom:1px solid var(--line,#ddd);padding:4px}.bill-tb td{padding:4px;border-bottom:1px solid var(--line,#eee)}.bill-tb .amt{text-align:left;white-space:nowrap}.bill-tb .sum td{font-weight:700;border-bottom:0}</style>
    ${L.some(x=>!x.c.phone)?'<p class="note d">למי שאין טלפון באפליקציה יש רק "העתקה". מוסיפים טלפון ב"עריכה" של המתאמן.</p>':''}`);
