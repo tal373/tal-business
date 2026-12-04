@@ -557,7 +557,7 @@ function planList(from,to,ses){
   const n=k=>rows.filter(k).length;
   return `<p class="d" style="margin:0 0 8px">${n(r=>r.b.length)} כבר ביומן · ${n(r=>!r.b.length)} עוד לא · ${n(r=>r.sent)} קיבלו הודעה</p><div class="plan">${rows.map(r=>`<div class="pl ${r.sent?'done':''}">
    <div class="pl-h"><span class="v">${esc(r.c.name)}</span>${r.b.length?`<span class="chip c-ok">${r.b.length} ביומן</span>`:'<span class="chip c-warn">לא משובץ</span>'}</div>
-   <div class="d">${r.b.length?'ביומן: '+r.b.map(s=>{const d=new Date(s.start_at);return DAYS[d.getDay()].slice(0,1)+'׳ '+fmtT(s.start_at)}).join(', '):''}${r.u.length?(r.b.length?' · ':'')+'קבוע: '+r.u.map(x=>DAYS[x.d].slice(0,1)+'׳ '+x.t).join(', '):(r.b.length?'':'אין שעה קבועה')}</div>
+   <div class="d">${r.b.length?'ביומן: '+r.b.map(s=>{const d=new Date(s.start_at);return 'אבגדהוש'[d.getDay()]+'׳ '+fmtT(s.start_at)}).join(', '):''}${r.u.length?(r.b.length?' · ':'')+'קבוע: '+r.u.map(x=>'אבגדהוש'[x.d]+'׳ '+x.t).join(', '):(r.b.length?'':'אין שעה קבועה')}</div>
    <div class="row" style="margin-top:6px">${r.wa?`<a class="btn sm pri" target="_blank" rel="noopener" href="${r.wa}" data-sentgo="${r.c.id}">הודעה בוואטסאפ</a>`:`<button class="btn sm" data-cpplan="${r.c.id}">העתקה (אין טלפון)</button>`}<button class="btn sm" data-sent="${r.c.id}">${r.sent?'✓ נשלח':'סמן נשלח'}</button></div></div>`).join('')}</div>
    <style>.plan{display:grid;gap:8px;max-height:70vh;overflow:auto}.pl{border:1px solid var(--line,#ddd);border-radius:10px;padding:8px 10px}.pl.done{opacity:.55}.pl-h{display:flex;justify-content:space-between;align-items:center;gap:6px}</style>`;
 }
