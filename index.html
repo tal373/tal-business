@@ -412,6 +412,10 @@ function bind(){
   $$('[data-act]').forEach(b=>b.onclick=e=>{e.stopPropagation();ACT[b.dataset.act](b.dataset.id,b)});
   $$('[data-f]').forEach(b=>b.onclick=()=>{filter=b.dataset.f;render()});
   $$('[data-w]').forEach(b=>b.onclick=()=>{wk=+b.dataset.w;render()});
+  {const pf=()=>{const f=weekStart();f.setDate(f.getDate()+7*wk);return f};
+   $$('[data-sent]').forEach(b=>b.onclick=()=>{const k=sentK(pf(),b.dataset.sent);lsS(k,!lsG(k));render()});
+   $$('[data-sentgo]').forEach(b=>b.addEventListener('click',()=>{lsS(sentK(pf(),b.dataset.sentgo),1);setTimeout(render,300)}));
+   $$('[data-cpplan]').forEach(b=>b.onclick=()=>{const f=pf(),t=new Date(f);t.setDate(t.getDate()+7);const c=cById(b.dataset.cpplan),mem=membersOf(c.id).map(x=>x.id);const bk=S.sessions.filter(s=>mem.includes(s.client_id)&&!s.deleted_from_calendar&&new Date(s.start_at)>=f&&new Date(s.start_at)<t);navigator.clipboard.writeText(planText(c,f,bk,usualSlots(c,f))).then(()=>{lsS(sentK(f,c.id),1);toast('הועתק — מדביקים בוואטסאפ');render()})});}
   $$('[data-bi]').forEach(b=>b.onclick=()=>{bi=b.dataset.bi;render()});
   $$('[data-bizcat]').forEach(b=>b.onclick=async()=>{const c=b.dataset.bizcat,l=bizCats().slice(),i=l.indexOf(c);i<0?l.push(c):l.splice(i,1);S.settings.biz_cats=l;render();await db(SB.from('settings').upsert({key:'biz_cats',value:l,updated_at:new Date().toISOString()}),'נשמר')});
   $$('[data-colm]').forEach(b=>b.onclick=()=>{colM=b.dataset.colm;render()});
@@ -533,6 +537,30 @@ function clients(){
    <td class="hide-m d">${when(x.past)}</td><td class="hide-m d">${when(x.next)}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">אין מתאמנים</td></tr>'}</tbody></table></div>`;
 }
 
+
+const sentK=(from,id)=>'sched-'+from.toISOString().slice(0,10)+'-'+id;
+const lsG=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsS=(k,v)=>{try{v?localStorage.setItem(k,'1'):localStorage.removeItem(k)}catch(e){}};
+function usualSlots(c,from){const a=new Date(from);a.setDate(a.getDate()-28);const mem=membersOf(c.id).map(x=>x.id);
+  const L=S.sessions.filter(s=>mem.includes(s.client_id)&&!s.deleted_from_calendar&&s.status!=='cancelled'&&new Date(s.start_at)>=a&&new Date(s.start_at)<from);
+  const m={};L.forEach(s=>{const d=new Date(s.start_at),k=d.getDay()+'|'+fmtT(s.start_at);m[k]=(m[k]||0)+1});
+  return Object.entries(m).filter(([,n])=>n>=2).map(([k])=>{const [d,t]=k.split('|');const dt=new Date(from);dt.setDate(dt.getDate()+ +d);return {d:+d,t,dt}}).sort((x,y)=>x.d-y.d||x.t.localeCompare(y.t))}
+function planText(c,from,booked,usual){const f=c.name.split(' ')[0],rng=`${fmtD(from)}–${fmtD(new Date(from.getTime()+6*864e5))}`;
+  const sl=x=>`יום ${DAYS[x.d]} ${x.dt.getDate()}.${x.dt.getMonth()+1} ב-${x.t}`;
+  if(booked.length)return `היי ${f}, לשבוע הבא (${rng}) רשום לך: ${booked.map(s=>{const d=new Date(s.start_at);return `יום ${DAYS[d.getDay()]} ${d.getDate()}.${d.getMonth()+1} ב-${fmtT(s.start_at)}`}).join(', ')}. מתאים?`;
+  if(usual.length)return `היי ${f}, לשבוע הבא (${rng}) אני משבץ אותך כרגיל: ${usual.map(sl).join(', ')}. מתאים לך?`;
+  return `היי ${f}, מתי נוח לך להתאמן שבוע הבא (${rng})?`}
+function planList(from,to,ses){
+  const act=S.clients.filter(c=>c.status==='active'&&!c.slug?.startsWith('kid-')&&!c.payer_id).sort((a,b)=>a.name.localeCompare(b.name,'he'));
+  const rows=act.map(c=>{const mem=membersOf(c.id).map(x=>x.id),b=ses.filter(s=>mem.includes(s.client_id)).sort((x,y)=>x.start_at<y.start_at?-1:1),u=usualSlots(c,from),sent=!!lsG(sentK(from,c.id)),txt=planText(c,from,b,u);
+    const wa=c.phone?`https://wa.me/${c.phone.replace(/\D/g,'').replace(/^0/,'972')}?text=${encodeURIComponent(txt)}`:'';
+    return {c,b,u,sent,txt,wa}});
+  const n=k=>rows.filter(k).length;
+  return `<p class="d" style="margin:0 0 8px">${n(r=>r.b.length)} כבר ביומן · ${n(r=>!r.b.length)} עוד לא · ${n(r=>r.sent)} קיבלו הודעה</p><div class="plan">${rows.map(r=>`<div class="pl ${r.sent?'done':''}">
+   <div class="pl-h"><span class="v">${esc(r.c.name)}</span>${r.b.length?`<span class="chip c-ok">${r.b.length} ביומן</span>`:'<span class="chip c-warn">לא משובץ</span>'}</div>
+   <div class="d">${r.b.length?'ביומן: '+r.b.map(s=>{const d=new Date(s.start_at);return DAYS[d.getDay()].slice(0,1)+'׳ '+fmtT(s.start_at)}).join(', '):''}${r.u.length?(r.b.length?' · ':'')+'קבוע: '+r.u.map(x=>DAYS[x.d].slice(0,1)+'׳ '+x.t).join(', '):(r.b.length?'':'אין שעה קבועה')}</div>
+   <div class="row" style="margin-top:6px">${r.wa?`<a class="btn sm pri" target="_blank" rel="noopener" href="${r.wa}" data-sentgo="${r.c.id}">הודעה בוואטסאפ</a>`:`<button class="btn sm" data-cpplan="${r.c.id}">העתקה (אין טלפון)</button>`}<button class="btn sm" data-sent="${r.c.id}">${r.sent?'✓ נשלח':'סמן נשלח'}</button></div></div>`).join('')}</div>
+   <style>.plan{display:grid;gap:8px;max-height:70vh;overflow:auto}.pl{border:1px solid var(--line,#ddd);border-radius:10px;padding:8px 10px}.pl.done{opacity:.55}.pl-h{display:flex;justify-content:space-between;align-items:center;gap:6px}</style>`;
+}
 function schedule(){
   const from=weekStart();from.setDate(from.getDate()+7*wk);const to=new Date(from);to.setDate(to.getDate()+7);
   const ses=S.sessions.filter(s=>{const d=new Date(s.start_at);return d>=from&&d<to&&!s.deleted_from_calendar});
@@ -545,7 +573,7 @@ function schedule(){
   `<div class="tools">${[-1,0,1].map(w=>`<button class="btn" data-w="${w}" aria-pressed="${wk===w}">${lbl[w]}</button>`).join('')}</div>
   <div class="grid kpis">${kpi('אימונים בשבוע',new Set(ses.map(sKey)).size,'')}${kpi('משובצים',booked.size,'מתאמנים')}${kpi('פעילים בלי אימון',not.length,'',not.length?'warn':'ok')}</div>
   <div class="grid two" style="margin-top:14px"><div class="card"><h2>השבוע ביומן</h2><p class="cap">לחיצה על אימון: שינוי סטטוס או מחיר</p>${[0,1,2,3,4,5,6].filter(d=>byDay[d]).map(d=>{const dt=new Date(from);dt.setDate(dt.getDate()+d);return `<div style="margin-bottom:10px"><div class="d" style="font-weight:600;color:var(--muted);margin-bottom:4px">יום ${DAYS[d]} ${dt.getDate()}.${dt.getMonth()+1}</div><div class="sess">${Object.values(byDay[d].reduce((m,s)=>((m[sKey(s)]=m[sKey(s)]||[]).push(s),m),{})).sort((a,b)=>a[0].start_at<b[0].start_at?-1:1).map(L=>{const s=L[0];return L.length>1?`<span class="${new Date(s.start_at)>now?'plan':''}" title="${esc(L.map(x=>cById(x.client_id)?.name).join(', '))}">${fmtT(s.start_at)} ${L.every(x=>isKid(x.client_id))?'קבוצת ילדים':'זוגי'} (${L.length})</span>`:`<span data-act="sess" data-id="${s.id}" class="${s.status==='free'?'free':new Date(s.start_at)>now?'plan':''}">${fmtT(s.start_at)} ${esc(cById(s.client_id)?.name.split(' ')[0])}</span>`}).join('')}</div></div>`}).join('')||'<div class="empty">אין אימונים ביומן לשבוע הזה</div>'}</div>
-  <div class="card"><h2>לא שובצו</h2><p class="cap">פעילים בלי אימון ביומן בשבוע הזה</p><div class="sess">${not.map(c=>`<span data-act="client" data-id="${c.id}">${esc(c.name)}</span>`).join('')||'<span>כולם משובצים ✓</span>'}</div></div></div>
+  <div class="card"><h2>רשימה לשיבוץ · ${fmtD(from)}–${fmtD(new Date(to-1))}</h2><p class="cap">לכל מתאמן: מה כבר ביומן, מה השעות הקבועות שלו (לפי 4 השבועות האחרונים) וכפתור הודעה</p>${planList(from,to,ses)}</div></div>
   ${S.events.length?`<div class="sec"><h3>אירועים ביומן שלא שויכו</h3><span>שייך למתאמן או סמן שזה לא אימון</span></div><div class="tbl"><table><tbody>${S.events.map(e=>`<tr class="click" data-act="event" data-id="${esc(e.event_id)}"><td class="num">${fmtD(e.start_at)} ${fmtT(e.start_at)}</td><td><div class="v">${esc(e.title)}</div></td><td><span class="chip c-warn">לשייך</span></td></tr>`).join('')}</tbody></table></div>`:''}`;
 }
 
